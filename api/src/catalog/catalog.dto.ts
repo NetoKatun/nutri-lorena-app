@@ -2,6 +2,7 @@ import { ApiProperty, ApiPropertyOptional, PartialType } from '@nestjs/swagger'
 import { IsBoolean, IsEmail, IsIn, IsInt, IsOptional, Max, Min } from 'class-validator'
 import { ImageRef, Money, Slug, Text, TextList } from '../common/fields.js'
 import type { Ebook, StoreSettings } from '../generated/prisma/client.js'
+import { isEbookAvailable } from './availability.js'
 
 /** Mesmas categorias de `src/lib/content.ts` do app. */
 export const EBOOK_CATEGORIES = ['Receitas', 'Fitness', 'Bem-estar']
@@ -21,6 +22,7 @@ export class EbookDto {
   @ApiProperty() description: string
   @ApiProperty({ type: [String] }) includes: string[]
   @ApiProperty({ type: [String] }) forWho: string[]
+  @ApiProperty({ description: 'Ativo e com PDF disponível para compra.' }) available: boolean
 }
 
 export class StoreSettingsDto {
@@ -28,6 +30,7 @@ export class StoreSettingsDto {
   @ApiProperty() bundleDescription: string
   @ApiProperty() bundlePrice: number
   @ApiProperty() bundleActive: boolean
+  @ApiProperty({ description: 'Kit ativo, com preço válido e PDF em todos os e-books ativos.' }) bundleAvailable: boolean
   @ApiProperty() supportEmail: string
 }
 
@@ -88,6 +91,7 @@ export const toEbookDto = (e: Ebook): EbookDto => ({
   description: e.description,
   includes: e.includes,
   forWho: e.forWho,
+  available: isEbookAvailable(e),
 })
 
 export const toAdminEbookDto = (e: Ebook): AdminEbookDto => ({
@@ -99,10 +103,11 @@ export const toAdminEbookDto = (e: Ebook): AdminEbookDto => ({
   updatedAt: e.updatedAt,
 })
 
-export const toSettingsDto = (s: StoreSettings): StoreSettingsDto => ({
+export const toSettingsDto = (s: StoreSettings, bundleAvailable: boolean): StoreSettingsDto => ({
   bundleTitle: s.bundleTitle,
   bundleDescription: s.bundleDescription,
   bundlePrice: Number(s.bundlePrice),
   bundleActive: s.bundleActive,
+  bundleAvailable,
   supportEmail: s.supportEmail,
 })

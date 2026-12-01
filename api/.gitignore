@@ -1,9 +1,13 @@
 node_modules/
 dist/
 src/generated/
+<<<<<<< HEAD
 storage/
 !src/storage/
 !src/storage/*.ts
+=======
+/storage/
+>>>>>>> af50a96746cfc20ee1a75aa59acd783b24d1bcf9
 .env
 .certs/
 *.log

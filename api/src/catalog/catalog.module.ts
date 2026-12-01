@@ -5,6 +5,7 @@ import { Public, Roles } from '../auth/decorators.js'
 import { uuidParam } from '../common/validation.js'
 import { PrismaService } from '../prisma/prisma.module.js'
 import { StorageService } from '../storage/storage.service.js'
+import { isBundleAvailable } from './availability.js'
 import { AdminEbookDto, CatalogDto, CreateEbookInput, StoreSettingsDto, toAdminEbookDto, toEbookDto, toSettingsDto, UpdateEbookInput, UpdateSettingsInput } from './catalog.dto.js'
 
 const MAX_PDF = 60 * 1024 * 1024
@@ -18,12 +19,22 @@ export class CatalogService {
   ) {}
 
   async getCatalog(): Promise<CatalogDto> {
-    const [ebooks, settings] = await Promise.all([this.prisma.ebook.findMany({ where: { active: true }, orderBy: ORDER }), this.getSettings()])
-    return { ebooks: ebooks.map(toEbookDto), settings }
+    const [ebooks, storeSettings] = await Promise.all([
+      this.prisma.ebook.findMany({ where: { active: true }, orderBy: ORDER }),
+      this.prisma.storeSettings.findUniqueOrThrow({ where: { id: 1 } }),
+    ])
+    return {
+      ebooks: ebooks.map(toEbookDto),
+      settings: toSettingsDto(storeSettings, isBundleAvailable(storeSettings, ebooks)),
+    }
   }
 
   async getSettings() {
-    return toSettingsDto(await this.prisma.storeSettings.findUniqueOrThrow({ where: { id: 1 } }))
+    const [storeSettings, ebooks] = await Promise.all([
+      this.prisma.storeSettings.findUniqueOrThrow({ where: { id: 1 } }),
+      this.prisma.ebook.findMany({ where: { active: true }, select: { active: true, pdfPath: true } }),
+    ])
+    return toSettingsDto(storeSettings, isBundleAvailable(storeSettings, ebooks))
   }
 
   async updateSettings(input: UpdateSettingsInput) {
@@ -31,7 +42,8 @@ export class CatalogService {
     const active = input.bundleActive ?? current.bundleActive
     const price = input.bundlePrice ?? current.bundlePrice
     if (active && price <= 0) throw new BadRequestException('Defina o preço do kit antes de colocá-lo à venda.')
-    return toSettingsDto(await this.prisma.storeSettings.update({ where: { id: 1 }, data: input }))
+    await this.prisma.storeSettings.update({ where: { id: 1 }, data: input })
+    return this.getSettings()
   }
 
   async listAll() {

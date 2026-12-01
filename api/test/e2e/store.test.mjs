@@ -69,8 +69,22 @@ test('e-book só vai à venda com PDF válido; catálogo não expõe o arquivo',
   assert.equal((await asAdmin('PUT', `/admin/ebooks/${ebook.id}/pdf`, { form: upload(PDF, 'a.pdf') })).body.hasPdf, true)
   await asAdmin('PATCH', `/admin/ebooks/${ebook.id}`, { body: { active: true } })
   const found = (await api.call('GET', '/catalog')).body.ebooks.find((e) => e.slug === 'catalogo')
-  assert.deepEqual(Object.keys(found), ['id', 'slug', 'title', 'subtitle', 'category', 'image', 'price', 'oldPrice', 'pages', 'recipes', 'badge', 'description', 'includes', 'forWho'])
+  assert.deepEqual(Object.keys(found), ['id', 'slug', 'title', 'subtitle', 'category', 'image', 'price', 'oldPrice', 'pages', 'recipes', 'badge', 'description', 'includes', 'forWho', 'available'])
+  assert.equal(found.available, true)
   assert.equal(found.price, 49.9)
+  assert.equal((await api.call('GET', '/catalog')).body.settings.bundleAvailable, false)
+
+  const { pdfPath } = await api.prisma.ebook.findUniqueOrThrow({ where: { id: ebook.id } })
+  await asAdmin('PATCH', '/admin/settings', { body: { bundlePrice: 99.9, bundleActive: true } })
+  await api.prisma.ebook.update({ where: { id: ebook.id }, data: { pdfPath: null } })
+  const unavailable = (await api.call('GET', '/catalog')).body
+  assert.equal(unavailable.ebooks.find((e) => e.id === ebook.id).available, false)
+  assert.equal(unavailable.settings.bundleAvailable, false)
+  assert.equal((await checkout(await api.customer(), { kind: 'bundle' })).status, 409)
+
+  await api.prisma.ebook.update({ where: { id: ebook.id }, data: { pdfPath } })
+  assert.equal((await api.call('GET', '/catalog')).body.settings.bundleAvailable, true)
+  await asAdmin('PATCH', '/admin/settings', { body: { bundleActive: false } })
   assert.equal((await asAdmin('POST', '/admin/ebooks', { body: ebookInput({ price: -1 }) })).status, 400)
   assert.equal((await asAdmin('DELETE', `/admin/ebooks/${ebook.id}`)).status, 204)
 })

@@ -18,7 +18,7 @@ type PostRow = {
 type EbookRow = {
   id: string; slug: string; title: string; subtitle: string; category: string; image: string;
   price: number | string; old_price: number | string | null; pages: number; recipes: number | null;
-  badge: string | null; description: string; includes: string[]; for_who: string[];
+  badge: string | null; description: string; includes: string[]; for_who: string[]; active: boolean; pdf_path: string | null;
 };
 type SettingsRow = {
   bundle_title: string; bundle_description: string; bundle_price: number | string;
@@ -56,13 +56,15 @@ const toEbookDto = (r: EbookRow): EbookDto => ({
   description: r.description,
   includes: r.includes ?? [],
   forWho: r.for_who ?? [],
+  available: r.active && !!r.pdf_path,
 });
 
-const toSettingsDto = (r: SettingsRow): StoreSettingsDto => ({
+const toSettingsDto = (r: SettingsRow, bundleAvailable: boolean): StoreSettingsDto => ({
   bundleTitle: r.bundle_title,
   bundleDescription: r.bundle_description,
   bundlePrice: Number(r.bundle_price),
   bundleActive: r.bundle_active,
+  bundleAvailable,
   supportEmail: r.support_email,
 });
 
@@ -97,9 +99,15 @@ export const supabaseApi: NutriApi = {
     ]);
     if (ebooks.error) fail(ebooks.error.message);
     if (settings.error) fail(settings.error.message);
+    const activeEbooks = ebooks.data as EbookRow[];
+    const storeSettings = settings.data as SettingsRow;
+    const bundleAvailable = storeSettings.bundle_active
+      && Number(storeSettings.bundle_price) > 0
+      && activeEbooks.length > 0
+      && activeEbooks.every((ebook) => !!ebook.pdf_path);
     return {
-      ebooks: (ebooks.data as EbookRow[]).map(toEbookDto),
-      settings: toSettingsDto(settings.data as SettingsRow),
+      ebooks: activeEbooks.map(toEbookDto),
+      settings: toSettingsDto(storeSettings, bundleAvailable),
     };
   },
 

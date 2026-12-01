@@ -98,8 +98,8 @@ export default function EbookScreen() {
           <ActionButton icon={Share2} label="Compartilhar" onPress={onShare} />
           <ActionButton icon={ListChecks} label="Conteúdo" onPress={() => scrollRef.current?.scrollTo({ y: contentY.current - 12, animated: true })} />
           <View style={styles.actionCell}>
-            <BuyButton kind="ebook" slug={ebook.slug} style={{ height: 56, borderRadius: 0, alignSelf: "stretch" }}>
-              Comprar
+            <BuyButton kind="ebook" slug={ebook.slug} disabled={!ebook.available} style={{ height: 56, borderRadius: 0, alignSelf: "stretch" }}>
+              {ebook.available ? "Comprar" : "Indisponível"}
             </BuyButton>
           </View>
         </View>
@@ -203,12 +203,12 @@ export default function EbookScreen() {
           price={formatPrice(ebook.price)}
           text={`Ou 3x de ${formatPrice(ebook.price / 3)}. Enviado para o seu e-mail logo após o pagamento.`}
           action={
-            <BuyButton kind="ebook" slug={ebook.slug} size="sm">
-              Comprar
+            <BuyButton kind="ebook" slug={ebook.slug} disabled={!ebook.available} size="sm">
+              {ebook.available ? "Comprar" : "Indisponível"}
             </BuyButton>
           }
         />
-        {settings.bundleActive && (
+        {settings.bundleAvailable && (
           <FormatCard
             cover={
               <View style={{ flexDirection: "row" }}>

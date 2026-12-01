@@ -1,11 +1,12 @@
-import { Body, Controller, Delete, Get, HttpCode, Ip, Headers, NotFoundException, Param, Post } from '@nestjs/common'
+import { Body, Controller, Delete, Get, HttpCode, Ip, Headers, NotFoundException, Param, Post, Res } from '@nestjs/common'
 import { ApiConflictResponse, ApiForbiddenResponse, ApiNoContentResponse, ApiOkResponse, ApiCreatedResponse, ApiOperation, ApiTags, ApiUnauthorizedResponse } from '@nestjs/swagger'
 import { Throttle } from '@nestjs/throttler'
+import type { Response } from 'express'
 import { MINUTE } from '../common/time.js'
 import { uuidParam } from '../common/validation.js'
 import { AuthService } from './auth.service.js'
 import { Authenticated, CurrentUser, Public, type AuthUser } from './decorators.js'
-import { ChangePasswordInput, EmailInput, LoginDto, LoginInput, MessageDto, RefreshInput, RegisterInput, ResetPasswordInput, SessionDto, TokenInput, TokenPairDto, UserDto } from './dto.js'
+import { ChangePasswordInput, DeleteAccountInput, EmailInput, LoginDto, LoginInput, MessageDto, RefreshInput, RegisterInput, ResetPasswordInput, SessionDto, TokenInput, TokenPairDto, UserDto } from './dto.js'
 import { SessionService } from './session.service.js'
 
 const Sensitive = () => Throttle({ default: { limit: 10, ttl: MINUTE } })
@@ -79,6 +80,28 @@ export class AuthController {
   @ApiOkResponse({ type: UserDto })
   me(@CurrentUser() { id, email, fullName, role }: AuthUser): UserDto {
     return { id, email, fullName, role }
+  }
+
+  @Get('me/export')
+  @Authenticated()
+  @Sensitive()
+  @ApiOperation({ summary: 'Exportar os dados da própria conta em JSON' })
+  @ApiOkResponse({ description: 'Dados pessoais e histórico da conta, sem hashes de senha ou tokens.' })
+  async exportPersonalData(@CurrentUser() user: AuthUser, @Res({ passthrough: true }) response: Response) {
+    response.setHeader('Cache-Control', 'private, no-store')
+    response.setHeader('Content-Disposition', 'attachment; filename="dados-da-conta.json"')
+    return this.auth.exportPersonalData(user.id)
+  }
+
+  @Delete('me')
+  @HttpCode(204)
+  @Authenticated()
+  @Sensitive()
+  @ApiOperation({ summary: 'Excluir a própria conta', description: 'Exige a senha atual; preserva vendas anonimizadas e impede excluir a última administradora.' })
+  @ApiNoContentResponse()
+  @ApiConflictResponse({ description: 'A última administradora não pode ser excluída.' })
+  deleteAccount(@CurrentUser() user: AuthUser, @Body() input: DeleteAccountInput) {
+    return this.auth.deleteAccount(user.id, input.currentPassword)
   }
 
   @Get('sessions')

@@ -135,7 +135,7 @@ export default function StoreScreen() {
       <View style={[styles.px, { marginTop: 48 }]}>
         <SectionTitle eyebrow="Categorias" title="Explore por tema" />
         <View style={{ marginTop: 20, flexDirection: "row", flexWrap: "wrap", gap: tiles.gap }}>
-          {settings.bundleActive && (
+          {settings.bundleAvailable && (
             <Pressable onPress={() => scrollTo("kit")} accessibilityRole="button" style={[styles.bundleTile, { width: tiles.itemWidth * 2 + tiles.gap }]}>
               <View style={styles.bundleIcon}>
                 <Package size={28} color={colors.primaryForeground} />
@@ -152,7 +152,7 @@ export default function StoreScreen() {
             <CategoryTile key={c} width={tiles.itemWidth} icon={CATEGORY_ICON[c] ?? BookOpen} title={c} count={countOf(c)} onPress={() => goToCatalog(c, "")} />
           ))}
           <CategoryTile width={tiles.itemWidth} icon={BadgePercent} title="Em promoção" count={onSale} onPress={() => goToCatalog("Promoção", "")} />
-          {!settings.bundleActive && (
+          {!settings.bundleAvailable && (
             <CategoryTile width={tiles.itemWidth} icon={BookOpen} title="Todos os e-books" count={ebooks.length} onPress={() => goToCatalog("Todos", "")} />
           )}
         </View>
@@ -253,7 +253,7 @@ export default function StoreScreen() {
       </View>
 
       {/* Kit completo */}
-      {settings.bundleActive && (
+      {settings.bundleAvailable && (
         <View style={[styles.px, { marginTop: 48 }]} onLayout={(e) => (positions.current.kit = e.nativeEvent.layout.y)}>
           <View style={styles.kit}>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>

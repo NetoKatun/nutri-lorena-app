@@ -40,8 +40,8 @@ export function BookCard({ ebook: e, style }: { ebook: Ebook; style?: StyleProp<
         por {AUTHOR}
       </T>
       <View style={{ flex: 1 }} />
-      <BuyButton kind="ebook" slug={e.slug} variant="pill" size="sm" rounded style={{ marginTop: 12 }}>
-        Comprar
+      <BuyButton kind="ebook" slug={e.slug} variant="pill" size="sm" rounded disabled={!e.available} style={{ marginTop: 12 }}>
+        {e.available ? "Comprar" : "Indisponível"}
       </BuyButton>
     </View>
   );

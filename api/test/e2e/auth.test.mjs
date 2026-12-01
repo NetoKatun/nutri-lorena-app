@@ -132,6 +132,85 @@ test('trocar a senha mantém só a sessão atual', async () => {
   assert.equal((await me(other.accessToken)).status, 401)
 })
 
+test('exporta os próprios dados e exclui conta sem pedidos após confirmar a senha', async () => {
+  const user = await api.customer()
+  const exported = await api.call('GET', '/auth/me/export', { token: user.token })
+  assert.equal(exported.status, 200)
+  assert.equal(exported.body.account.email, user.email)
+  assert.equal(exported.body.sessions.length, 1)
+  assert.ok(!JSON.stringify(exported.body).includes('passwordHash'))
+  assert.ok(!JSON.stringify(exported.body).includes('tokenHash'))
+  assert.ok(!JSON.stringify(exported.body).includes(user.refreshToken))
+
+  const remove = (currentPassword) => api.call('DELETE', '/auth/me', { token: user.token, body: { currentPassword } })
+  assert.equal((await remove('senha-errada')).status, 400)
+  assert.equal((await me(user.token)).status, 200)
+  assert.equal((await remove(PASSWORD)).status, 204)
+  assert.equal((await me(user.token)).status, 401)
+  assert.equal((await refresh(user.refreshToken)).status, 401)
+  assert.equal(await api.prisma.user.findUnique({ where: { id: user.id } }), null)
+})
+
+test('anonimiza conta com pedidos, preserva a venda e impede excluir a última administradora', async () => {
+  const user = await api.customer()
+  const ebook = await api.prisma.ebook.create({
+    data: {
+      slug: `privacidade-${user.id.slice(0, 8)}`,
+      title: 'E-book de teste',
+      subtitle: 'Teste',
+      category: 'Receitas',
+      image: 'bowl',
+      price: 39.9,
+      pages: 10,
+      description: 'Teste de privacidade',
+    },
+  })
+  const order = await api.prisma.order.create({
+    data: {
+      userId: user.id,
+      kind: 'ebook',
+      title: ebook.title,
+      amount: 39.9,
+      status: 'approved',
+      environment: 'test',
+      approvedAt: new Date(),
+      items: { create: { ebookId: ebook.id } },
+    },
+  })
+  const purchase = await api.prisma.purchase.create({
+    data: { userId: user.id, ebookId: ebook.id, orderId: order.id, email: user.email, deliveryStatus: 'sent' },
+  })
+  const attempt = await api.prisma.deliveryAttempt.create({
+    data: { purchaseId: purchase.id, kind: 'initial', success: false, error: 'SMTP falhou para cliente@exemplo.com' },
+  })
+  await api.prisma.downloadLink.create({
+    data: { purchaseId: purchase.id, tokenHash: `hash-${user.id}`, expiresAt: new Date(Date.now() + 60_000) },
+  })
+
+  const exported = await api.call('GET', '/auth/me/export', { token: user.token })
+  assert.equal(exported.status, 200)
+  assert.equal(exported.body.orders[0].id, order.id)
+  assert.equal(exported.body.purchases[0].email, user.email)
+  assert.ok(!JSON.stringify(exported.body).includes(`hash-${user.id}`))
+
+  assert.equal((await api.call('DELETE', '/auth/me', { token: user.token, body: { currentPassword: PASSWORD } })).status, 204)
+  const account = await api.prisma.user.findUniqueOrThrow({ where: { id: user.id } })
+  assert.equal(account.fullName, 'Conta anonimizada')
+  assert.match(account.email, /^deleted\+[0-9a-f-]+@deleted\.invalid$/)
+  assert.equal(account.role, 'customer')
+  assert.equal(await api.prisma.order.findUnique({ where: { id: order.id } }) !== null, true)
+  const anonymizedPurchase = await api.prisma.purchase.findUniqueOrThrow({ where: { id: purchase.id } })
+  assert.equal(anonymizedPurchase.email, account.email)
+  assert.ok(anonymizedPurchase.revokedAt)
+  assert.equal(await api.prisma.downloadLink.count({ where: { purchaseId: purchase.id } }), 0)
+  assert.equal((await api.prisma.deliveryAttempt.findUniqueOrThrow({ where: { id: attempt.id } })).error, null)
+  assert.equal((await me(user.token)).status, 401)
+
+  const admin = await api.customer({ role: 'admin' })
+  assert.equal((await api.call('DELETE', '/auth/me', { token: admin.token, body: { currentPassword: PASSWORD } })).status, 409)
+  assert.equal((await me(admin.token)).status, 200)
+})
+
 test('páginas dos e-mails escapam o token', async () => {
   const page = await api.call('GET', `/conta/redefinir-senha?token=${encodeURIComponent('"><script>1</script>')}`)
   assert.ok(!page.body.includes('<script>'))

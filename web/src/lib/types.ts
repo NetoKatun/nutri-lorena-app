@@ -28,6 +28,7 @@ export type Ebook = {
   description: string;
   includes: string[];
   forWho: string[];
+  available: boolean;
 };
 
 export type StoreSettings = {
@@ -35,6 +36,7 @@ export type StoreSettings = {
   bundleDescription: string;
   bundlePrice: number;
   bundleActive: boolean;
+  bundleAvailable: boolean;
   supportEmail: string;
 };
 

@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, ForbiddenException, Injectable, Logger, UnauthorizedException } from '@nestjs/common'
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, Logger, NotFoundException, UnauthorizedException } from '@nestjs/common'
 import { randomToken, sha256 } from '../common/crypto.js'
 import { DAY, fromNow, MINUTE } from '../common/time.js'
 import { Env } from '../config/env.js'
@@ -7,6 +7,7 @@ import { MailService } from '../mail/mail.service.js'
 import { PrismaService, type Tx } from '../prisma/prisma.module.js'
 import type { AuthUser } from './decorators.js'
 import type { ChangePasswordInput, LoginInput, RegisterInput, ResetPasswordInput } from './dto.js'
+import { anonymizedEmailFor } from './privacy.js'
 import { hashPassword, verifyPassword } from './passwords.js'
 import { SessionService, type ClientInfo } from './session.service.js'
 
@@ -101,6 +102,145 @@ export class AuthService {
       await this.sessions.revokeAll(user.id, { except: current.sessionId, tx })
     })
     return { message: 'Senha alterada.' }
+  }
+
+  async exportPersonalData(userId: string) {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: {
+        id: true,
+        email: true,
+        fullName: true,
+        role: true,
+        emailVerifiedAt: true,
+        createdAt: true,
+        updatedAt: true,
+        sessions: {
+          select: { id: true, userAgent: true, ip: true, createdAt: true, lastUsedAt: true, expiresAt: true, revokedAt: true },
+          orderBy: { createdAt: 'asc' },
+        },
+        tokens: {
+          select: { type: true, createdAt: true, expiresAt: true, usedAt: true },
+          orderBy: { createdAt: 'asc' },
+        },
+        orders: {
+          select: {
+            id: true,
+            kind: true,
+            title: true,
+            amount: true,
+            status: true,
+            environment: true,
+            platform: true,
+            preferenceId: true,
+            paymentId: true,
+            approvedAt: true,
+            createdAt: true,
+            updatedAt: true,
+            items: { select: { ebook: { select: { slug: true, title: true } } } },
+          },
+          orderBy: { createdAt: 'asc' },
+        },
+        purchases: {
+          select: {
+            id: true,
+            email: true,
+            deliveryStatus: true,
+            deliveryError: true,
+            lastSentAt: true,
+            confirmedAt: true,
+            revokedAt: true,
+            autoAttempts: true,
+            createdAt: true,
+            updatedAt: true,
+            ebook: { select: { slug: true, title: true } },
+            attempts: {
+              select: { kind: true, success: true, error: true, createdAt: true },
+              orderBy: { createdAt: 'asc' },
+            },
+            links: {
+              select: { createdAt: true, expiresAt: true, downloads: true },
+              orderBy: { createdAt: 'asc' },
+            },
+          },
+          orderBy: { createdAt: 'asc' },
+        },
+      },
+    })
+    if (!user) throw new NotFoundException('Conta não encontrada.')
+
+    return {
+      formatVersion: 1,
+      exportedAt: new Date().toISOString(),
+      account: {
+        id: user.id,
+        email: user.email,
+        fullName: user.fullName,
+        role: user.role,
+        emailVerifiedAt: user.emailVerifiedAt,
+        createdAt: user.createdAt,
+        updatedAt: user.updatedAt,
+      },
+      sessions: user.sessions,
+      accountTokens: user.tokens,
+      orders: user.orders.map(({ amount, items, ...order }) => ({
+        ...order,
+        amount: Number(amount),
+        items: items.map(({ ebook }) => ebook),
+      })),
+      purchases: user.purchases.map(({ ebook, ...purchase }) => ({
+        ...purchase,
+        ebook,
+        links: purchase.links,
+        attempts: purchase.attempts,
+      })),
+    }
+  }
+
+  async deleteAccount(userId: string, currentPassword: string): Promise<void> {
+    await this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM users WHERE role = 'admin' ORDER BY id FOR UPDATE`
+      await tx.$queryRaw`SELECT id FROM users WHERE id = ${userId}::uuid FOR UPDATE`
+      const user = await tx.user.findUnique({ where: { id: userId } })
+      if (!user) throw new NotFoundException('Conta não encontrada.')
+      if (!(await verifyPassword(user.passwordHash, currentPassword))) throw new BadRequestException('A senha atual está incorreta.')
+
+      if (user.role === 'admin' && (await tx.user.count({ where: { role: 'admin' } })) <= 1) {
+        throw new ConflictException('A última administradora não pode excluir a própria conta.')
+      }
+
+      const orderCount = await tx.order.count({ where: { userId } })
+      await tx.userToken.deleteMany({ where: { userId } })
+      await tx.session.deleteMany({ where: { userId } })
+
+      if (orderCount === 0) {
+        await tx.user.delete({ where: { id: userId } })
+        return
+      }
+
+      const purchases = await tx.purchase.findMany({ where: { userId }, select: { id: true } })
+      const purchaseIds = purchases.map(({ id }) => id)
+      if (purchaseIds.length > 0) {
+        await tx.downloadLink.deleteMany({ where: { purchaseId: { in: purchaseIds } } })
+        await tx.deliveryAttempt.updateMany({ where: { purchaseId: { in: purchaseIds } }, data: { error: null } })
+        await tx.purchase.updateMany({
+          where: { userId, revokedAt: null },
+          data: { revokedAt: new Date(), lockedUntil: null },
+        })
+        await tx.purchase.updateMany({ where: { userId }, data: { email: anonymizedEmailFor(userId), deliveryError: null } })
+      }
+
+      await tx.user.update({
+        where: { id: userId },
+        data: {
+          email: anonymizedEmailFor(userId),
+          fullName: 'Conta anonimizada',
+          passwordHash: await hashPassword(randomToken()),
+          role: 'customer',
+          emailVerifiedAt: null,
+        },
+      })
+    })
   }
 
   private async sendVerification(user: User) {

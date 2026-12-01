@@ -3,11 +3,13 @@ import type { AuthUser } from '../auth/decorators.js'
 import { skipTake } from '../common/pagination.js'
 import { DAY, fromNow, MINUTE } from '../common/time.js'
 import { Env } from '../config/env.js'
+import { isBundleAvailable, isEbookAvailable } from '../catalog/availability.js'
 import { DeliveryService } from '../delivery/delivery.service.js'
 import type { Order } from '../generated/prisma/client.js'
 import { MercadoPagoService } from '../payments/mercado-pago.service.js'
 import { summarizePayments, type Outcome, type Payment } from '../payments/payment-status.js'
 import { PrismaService, type Tx } from '../prisma/prisma.module.js'
+import { isAnonymizedEmail } from '../auth/privacy.js'
 import type { AdminOrdersDto, AdminOrdersQuery, CheckoutInput, CheckoutResultDto, OrderSyncDto } from './orders.dto.js'
 
 /** Aprovado ou reembolsado: consultar o pagamento de novo não muda o que a tela mostra. */
@@ -161,6 +163,7 @@ export class OrdersService {
   /** Libera os e-books do pedido. Devolve as compras que precisam de envio. */
   private async grantPurchases(tx: Tx, order: Order) {
     const { email } = await tx.user.findUniqueOrThrow({ where: { id: order.userId } })
+    if (isAnonymizedEmail(email)) return []
     const items = await tx.orderItem.findMany({ where: { orderId: order.id }, orderBy: { ebookId: 'asc' } })
     const released: string[] = []
     for (const { ebookId } of items) {
@@ -193,7 +196,7 @@ export class OrdersService {
   private async ebookProduct(userId: string, slug: string) {
     const ebook = await this.prisma.ebook.findFirst({ where: { slug, active: true } })
     if (!ebook) throw new NotFoundException('E-book não encontrado.')
-    if (!ebook.pdfPath) throw new ConflictException('Este e-book ainda não está disponível para compra.')
+    if (!isEbookAvailable(ebook)) throw new ConflictException('Este e-book ainda não está disponível para compra.')
     if ((await this.ownedIds(userId)).has(ebook.id)) throw new ConflictException('Você já tem este e-book. Ele está em Minhas compras.')
     return { title: ebook.title, amount: Number(ebook.price), ebookIds: [ebook.id] }
   }
@@ -201,9 +204,10 @@ export class OrdersService {
   private async bundleProduct(userId: string) {
     const settings = await this.prisma.storeSettings.findUniqueOrThrow({ where: { id: 1 } })
     const ebooks = await this.prisma.ebook.findMany({ where: { active: true } })
-    if (!settings.bundleActive || ebooks.length === 0) throw new NotFoundException('O kit não está disponível no momento.')
-    // O kit promete todos os e-books da loja: não vende se faltar o arquivo de algum.
-    if (ebooks.some((e) => !e.pdfPath)) throw new ConflictException('O kit ainda não está disponível para compra.')
+    if (!settings.bundleActive || Number(settings.bundlePrice) <= 0 || ebooks.length === 0) {
+      throw new NotFoundException('O kit não está disponível no momento.')
+    }
+    if (!isBundleAvailable(settings, ebooks)) throw new ConflictException('O kit ainda não está disponível para compra.')
     const owned = await this.ownedIds(userId)
     if (ebooks.every((e) => owned.has(e.id))) throw new ConflictException('Você já tem todos os e-books do kit.')
     return { title: settings.bundleTitle, amount: Number(settings.bundlePrice), ebookIds: ebooks.map((e) => e.id) }

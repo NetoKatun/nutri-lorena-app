@@ -77,6 +77,14 @@ export class ChangePasswordInput {
   newPassword: string
 }
 
+export class DeleteAccountInput {
+  @ApiProperty({ minLength: 8, maxLength: 128, description: 'Confirme sua senha atual para excluir a conta.' })
+  @IsString()
+  @MinLength(8, { message: PASSWORD_MIN })
+  @MaxLength(128, { message: PASSWORD_MAX })
+  currentPassword: string
+}
+
 export class UserDto {
   @ApiProperty({ format: 'uuid' }) id: string
   @ApiProperty() email: string
