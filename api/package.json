@@ -22,6 +22,9 @@
     "import:supabase": "node dist/cli/import-supabase.js",
     "docs:export": "node dist/cli/export-openapi.js",
     "env:setup": "node scripts/setup-env.mjs",
+    "test:mp": "node scripts/mercado-pago-smoke.mjs",
+    "test:email": "node scripts/email-smoke.mjs",
+    "monitor": "node scripts/monitor-production.mjs",
     "test": "npm run build && node --test --test-concurrency=1 \"test/unit/*.test.mjs\"",
     "test:e2e": "npm run build && node --test --test-concurrency=1 \"test/e2e/*.test.mjs\""
   },

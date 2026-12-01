@@ -4,11 +4,21 @@
     "slug": "nutri-lorena-mendes",
     "scheme": "nutrilorena",
     "version": "1.0.0",
+    "icon": "./assets/icon.png",
+    "splash": {
+      "image": "./assets/splash.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#edeee5"
+    },
     "orientation": "portrait",
     "userInterfaceStyle": "light",
     "newArchEnabled": true,
-    "ios": { "supportsTablet": true, "bundleIdentifier": "br.com.nutrilorenamendes.app" },
-    "android": { "package": "br.com.nutrilorenamendes.app", "edgeToEdgeEnabled": true },
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "br.com.nutrilorenamendes.app",
+      "config": { "usesNonExemptEncryption": false }
+    },
+    "android": { "package": "br.com.nutrilorenamendes.app", "edgeToEdgeEnabled": true, "permissions": [] },
     "plugins": ["expo-router", "expo-font", "expo-web-browser", "expo-secure-store"],
     "experiments": { "typedRoutes": true }
   }

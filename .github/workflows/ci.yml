@@ -1,0 +1,60 @@
+name: CI
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main, develop]
+
+jobs:
+  api:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: nutri
+          POSTGRES_PASSWORD: nutri-test
+          POSTGRES_DB: nutri_test
+        ports:
+          - 5434:5432
+        options: >-
+          --health-cmd="pg_isready -U nutri -d nutri_test"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=12
+    defaults:
+      run:
+        working-directory: api
+    env:
+      DATABASE_URL: postgresql://nutri:nutri-test@127.0.0.1:5434/nutri_test?schema=public
+      JWT_ACCESS_SECRET: ci-secret-with-at-least-32-random-characters
+      PUBLIC_URL: http://localhost:3333
+      JOBS_ENABLED: false
+      THROTTLE_ENABLED: false
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: api/package-lock.json
+      - run: npm ci
+      - run: npm test
+      - run: npm run test:e2e
+      - run: npm run typecheck
+
+  app:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck

@@ -2,6 +2,8 @@ node_modules/
 dist/
 src/generated/
 storage/
+!src/storage/
+!src/storage/*.ts
 .env
 .certs/
 *.log

@@ -1,0 +1,17 @@
+{
+	admin off
+}
+
+{$DOMAIN:app.nutrilorenamendes.com.br} {
+	reverse_proxy api:3333
+	encode zstd gzip
+	request_body {
+		max_size 64MB
+	}
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "strict-origin-when-cross-origin"
+	}
+}
